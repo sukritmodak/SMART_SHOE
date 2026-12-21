@@ -469,11 +469,12 @@ function handleBleNotification(event){
  const value=event.target.value;
  const bytes=new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
  bleBuffer += new TextDecoder().decode(bytes);
- let newline;
- while((newline=bleBuffer.indexOf('\\n'))>=0){
-  const line=bleBuffer.slice(0,newline).replace(/\\r/g,'');
-  bleBuffer=bleBuffer.slice(newline+1);
-  consumeLine(line);
+ const lines=bleBuffer.split(/[\r\n]+/);
+ bleBuffer=lines.pop()||'';
+ for(const line of lines) consumeLine(line);
+ const candidate=bleBuffer.trim();
+ if(candidate && /^\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?(?:,[-+]?\d+(?:\.\d+)?,[-+]?\d+(?:\.\d+)?)?$/.test(candidate)){
+  consumeLine(candidate); bleBuffer='';
  }
  if(bleBuffer.length>128)bleBuffer=bleBuffer.slice(-64);
 }
