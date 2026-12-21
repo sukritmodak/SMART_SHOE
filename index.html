@@ -494,7 +494,7 @@ async function connect(){
   bleCharacteristic.addEventListener('characteristicvaluechanged',handleBleNotification);
   $('disconnectBtn').disabled=false;
   $('diagTransport').textContent='Bluetooth Low Energy · GATT notifications';
-  setConnection(true,'BLE connected to '+(bleDevice.name||'ESP32-C3'). Waiting for sensor data.');
+  setConnection(true,'BLE connected to '+(bleDevice.name||'ESP32-C3')+'. Waiting for sensor data.');
   toast('Connected to '+(bleDevice.name||'ESP32-C3')+' over BLE.');
  }catch(err){
   $('connectBtn').disabled=false;
