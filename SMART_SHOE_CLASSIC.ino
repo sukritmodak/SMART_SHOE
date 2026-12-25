@@ -60,10 +60,11 @@ void sendBleCsv(const char* packet) {
 #define BUZZER_PIN 4
 
 const float INVALID_DISTANCE = 999.0f;
-const float ALERT_DISTANCE_CM = 20.0f;
-const uint32_t ECHO_TIMEOUT_US = 30000UL;
-const uint32_t SENSOR_GAP_MS = 60;
-const uint32_t BT_SEND_INTERVAL_MS = 500;
+const float ALERT_DISTANCE_CM = 50.0f;
+const float LOWER_ALERT_DISTANCE_CM = 8.0f;
+const uint32_t ECHO_TIMEOUT_US = 15000UL;
+const uint32_t SENSOR_GAP_MS = 10;
+const uint32_t BT_SEND_INTERVAL_MS = 100;
 const uint32_t SERIAL_PRINT_INTERVAL_MS = 1000;
 
 float frontDistance = INVALID_DISTANCE;
@@ -106,7 +107,7 @@ void updateBuzzer() {
     frontDistance < ALERT_DISTANCE_CM ||
     leftDistance < ALERT_DISTANCE_CM ||
     rightDistance < ALERT_DISTANCE_CM ||
-    lowerDistance < ALERT_DISTANCE_CM;
+    lowerDistance > LOWER_ALERT_DISTANCE_CM;
   // Assumes an active-HIGH active buzzer module.
   digitalWrite(BUZZER_PIN, obstacle ? HIGH : LOW);
 }
