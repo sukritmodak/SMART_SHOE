@@ -1,18 +1,15 @@
 # SMART SHOE — Direct Bluetooth Browser Dashboard
 
-The dashboard reads the ESP32's Bluetooth Classic SPP serial stream directly in the browser using the Web Serial API. **No Python bridge, local relay server, CMD window, Firebase, or cloud database is required.**
+The dashboard supports **both Bluetooth Low Energy (BLE GATT)** and **Bluetooth Classic SPP** directly from the browser. Both transports use the same CSV packet and dashboard processing. **No Python bridge, local relay server, CMD window, Firebase, or cloud database is required.**
 
 ## Connect directly
 
-1. Upload `SMART_SHOE_CLASSIC.ino` to an original ESP32 board.
-2. In Windows Bluetooth settings, pair with **SmartShoe**.
-3. Ensure Windows has created the device's **outgoing Bluetooth SPP COM port**.
-4. Open the GitHub Pages dashboard in the latest desktop Google Chrome or Microsoft Edge:
-   `https://sukritmodak.github.io/SMART_SHOE/`
-5. Click **Connect Bluetooth COM**.
-6. In the browser's serial-port chooser, select the outgoing COM port associated with **Standard Serial over Bluetooth link / SmartShoe** and grant permission.
-7. The page reads raw newline-terminated CSV packets at **115200 baud**, parses `front,left,right,lower\n`, and processes sensor readings directly in JavaScript.
-8. Click **Disconnect** when finished.
+1. Upload the updated `SMART_SHOE_CLASSIC.ino` to an original ESP32 board (ESP32-WROOM / ESP32-D0WD-V3; not ESP32-S3).
+2. Open the GitHub Pages dashboard in desktop Chrome or Edge over HTTPS: `https://sukritmodak.github.io/SMART_SHOE/`
+3. For **BLE**, click **Connect BLE** and select **SmartShoe** in the browser chooser.
+4. For **Bluetooth Classic SPP**, pair **SmartShoe** in Windows, ensure its outgoing SPP COM port exists, click **Connect Classic Bluetooth**, and select that outgoing COM port.
+5. Both transports use the same `front,left,right,lower\n` CSV packets and the existing dashboard.
+6. Click **Disconnect** when finished.
 
 ## Browser requirements and limitations
 
