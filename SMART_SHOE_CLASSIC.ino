@@ -6,12 +6,47 @@
 */
 #include <Arduino.h>
 #include "BluetoothSerial.h"
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
 
 #if !defined(CONFIG_BT_ENABLED) || !defined(CONFIG_BLUEDROID_ENABLED)
 #error "Classic Bluetooth is unavailable. Select an original ESP32 board, not ESP32-S3."
 #endif
 
 BluetoothSerial SerialBT;
+static const char* BLE_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+static const char* BLE_TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+BLECharacteristic* bleTxCharacteristic = nullptr;
+bool bleClientConnected = false;
+class ShoeBleServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer* server) override { bleClientConnected = true; }
+  void onDisconnect(BLEServer* server) override { bleClientConnected = false; BLEDevice::startAdvertising(); }
+};
+void startBleService() {
+  BLEDevice::init("SmartShoe");
+  BLEServer* server = BLEDevice::createServer();
+  server->setCallbacks(new ShoeBleServerCallbacks());
+  BLEService* service = server->createService(BLE_SERVICE_UUID);
+  bleTxCharacteristic = service->createCharacteristic(BLE_TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  bleTxCharacteristic->addDescriptor(new BLE2902());
+  service->start();
+  BLEAdvertising* advertising = BLEDevice::getAdvertising();
+  advertising->addServiceUUID(BLE_SERVICE_UUID);
+  advertising->setScanResponse(true);
+  BLEDevice::startAdvertising();
+}
+void sendBleCsv(const char* packet) {
+  if (!bleClientConnected || bleTxCharacteristic == nullptr) return;
+  const size_t total = strlen(packet);
+  for (size_t offset = 0; offset < total; offset += 20) {
+    const size_t count = (total - offset > 20) ? 20 : total - offset;
+    bleTxCharacteristic->setValue((uint8_t*)packet + offset, count);
+    bleTxCharacteristic->notify();
+    delay(8);
+  }
+}
 
 // Original sensor pin mapping - retained
 #define FRONT_TRIG 5
@@ -77,17 +112,12 @@ void updateBuzzer() {
 }
 
 void sendSensorData() {
-  // Same CSV packet is available over USB Serial and Bluetooth SPP.
-  // The bridge ignores non-CSV boot messages if the board prints any.
-  Serial.printf("%.1f,%.1f,%.1f,%.1f\n",
-                frontDistance, leftDistance,
-                rightDistance, lowerDistance);
-
-  if (SerialBT.hasClient()) {
-    SerialBT.printf("%.1f,%.1f,%.1f,%.1f\n",
-                    frontDistance, leftDistance,
-                    rightDistance, lowerDistance);
-  }
+  char packet[64];
+  snprintf(packet, sizeof(packet), "%.1f,%.1f,%.1f,%.1f\n",
+           frontDistance, leftDistance, rightDistance, lowerDistance);
+  Serial.print(packet);
+  if (SerialBT.hasClient()) SerialBT.print(packet);
+  sendBleCsv(packet);
 }
 
 void setup() {
@@ -106,7 +136,9 @@ void setup() {
   digitalWrite(RIGHT_TRIG, LOW);
   digitalWrite(LOWER_TRIG, LOW);
 
-  Serial.println("\nSMART SHOE - CLASSIC BLUETOOTH SPP");
+  Serial.println("\nSMART SHOE - DUAL BLUETOOTH");
+  startBleService();
+  Serial.println("BLE GATT service started.");
   if (!SerialBT.begin("SmartShoe")) {
     Serial.println("ERROR: Classic Bluetooth SPP could not start.");
     while (true) { digitalWrite(BUZZER_PIN, LOW); delay(1000); }
