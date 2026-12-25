@@ -154,16 +154,17 @@ h1{letter-spacing:-.055em}
       <h1>Move freely.<br><span style="color:var(--cyan)">Stay aware.</span></h1>
       <p>A real-time four-direction obstacle awareness dashboard with instant spoken warnings, a live proximity radar and location tracking.</p>
       <div class="hero-actions">
-        <button class="btn primary" id="connectBtn">Connect SmartShoe</button>
+        <button class="btn primary" id="connectBtn">Connect BLE</button>
+        <button class="btn" id="connectClassicBtn">Connect Classic Bluetooth</button>
         <button class="btn" id="disconnectBtn" disabled>Disconnect</button>
         <button class="btn" id="voiceBtn">Enable voice alerts</button>
       </div>
     </div>
     <aside class="connect-card">
-      <div><h2>Quick connection guide</h2><p>Connect your original ESP32 over Windows Bluetooth Classic.</p></div>
-      <div class="step"><div class="step-num">01</div><div><b>Pair the device</b><span>Open Windows Bluetooth settings and pair “SmartShoe”.</span></div></div>
-      <div class="step"><div class="step-num">02</div><div><b>Select its outgoing COM port</b><span>Press Connect SmartShoe and choose the Bluetooth serial port.</span></div></div>
-      <div class="step"><div class="step-num">03</div><div><b>Enable voice alerts</b><span>Allow browser audio and keep this dashboard open.</span></div></div>
+      <div><h2>Bluetooth connection guide</h2><p>Choose either Bluetooth Low Energy or Bluetooth Classic. Both use the same sensor dashboard.</p></div>
+      <div class="step"><div class="step-num">01</div><div><b>BLE connection</b><span>Choose Connect BLE and select SmartShoe in the browser device picker.</span></div></div>
+      <div class="step"><div class="step-num">02</div><div><b>Classic SPP connection</b><span>Pair SmartShoe in Windows, then choose its outgoing Bluetooth COM port.</span></div></div>
+      <div class="step"><div class="step-num">03</div><div><b>Monitor normally</b><span>Both transports feed the same live dashboard and alerts.</span></div></div>
     </aside>
   </section>
 
@@ -478,49 +479,66 @@ function handleBleNotification(event){
  }
  if(bleBuffer.length>128)bleBuffer=bleBuffer.slice(-64);
 }
-async function connect(){
- if(!('bluetooth' in navigator)){toast('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS on a supported device.');return;}
+async function connectBLE(){
+ if(!('bluetooth' in navigator)){toast('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');return;}
  if(!window.isSecureContext){toast('Bluetooth requires a secure HTTPS connection.');return;}
  try{
-  $('connectBtn').disabled=true;
-  bleDevice=await navigator.bluetooth.requestDevice({
-   filters:[{services:[NUS_SERVICE_UUID]}],
-   optionalServices:[NUS_SERVICE_UUID]
-  });
+  $('connectBtn').disabled=true;$('connectClassicBtn').disabled=true;
+  bleDevice=await navigator.bluetooth.requestDevice({filters:[{services:[NUS_SERVICE_UUID]}],optionalServices:[NUS_SERVICE_UUID]});
   bleDevice.addEventListener('gattserverdisconnected',onBleDisconnected);
   bleServer=await bleDevice.gatt.connect();
   const service=await bleServer.getPrimaryService(NUS_SERVICE_UUID);
   bleCharacteristic=await service.getCharacteristic(NUS_TX_UUID);
   await bleCharacteristic.startNotifications();
   bleCharacteristic.addEventListener('characteristicvaluechanged',handleBleNotification);
-  $('disconnectBtn').disabled=false;
-  $('diagTransport').textContent='Bluetooth Low Energy · GATT notifications';
-  setConnection(true,'BLE connected to '+(bleDevice.name||'ESP32-C3')+'. Waiting for sensor data.');
-  toast('Connected to '+(bleDevice.name||'ESP32-C3')+' over BLE.');
+  $('disconnectBtn').disabled=false;$('diagTransport').textContent='Bluetooth Low Energy · GATT notifications';
+  setConnection(true,'BLE connected to '+(bleDevice.name||'SmartShoe')+'.');
  }catch(err){
-  $('connectBtn').disabled=false;
-  $('disconnectBtn').disabled=true;
-  if(err.name!=='NotFoundError')toast('Bluetooth connection: '+err.message);
-  setConnection(false);
+  $('connectBtn').disabled=false;$('connectClassicBtn').disabled=false;$('disconnectBtn').disabled=true;
+  if(err.name!=='NotFoundError')toast('BLE connection: '+err.message);setConnection(false);
  }
 }
 function onBleDisconnected(){
  if(bleCharacteristic)bleCharacteristic.removeEventListener('characteristicvaluechanged',handleBleNotification);
  bleCharacteristic=null;bleServer=null;bleBuffer='';
- $('connectBtn').disabled=false;$('disconnectBtn').disabled=true;
- setConnection(false,'Bluetooth device disconnected.');
+ $('connectBtn').disabled=false;$('connectClassicBtn').disabled=false;$('disconnectBtn').disabled=true;
+ setConnection(false,'BLE device disconnected.');
+}
+async function connectClassic(){
+ if(!('serial' in navigator)){toast('Web Serial is unavailable. Use desktop Chrome or Edge over HTTPS.');return;}
+ if(!window.isSecureContext){toast('Serial access requires a secure HTTPS connection.');return;}
+ try{
+  $('connectBtn').disabled=true;$('connectClassicBtn').disabled=true;
+  port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+  reader=port.readable.getReader();reading=true;rawBuffer='';
+  $('disconnectBtn').disabled=false;$('diagTransport').textContent='Bluetooth Classic · SPP serial';
+  setConnection(true,'Classic Bluetooth serial connected.');
+  const decoder=new TextDecoder();
+  while(reading&&port&&port.readable){
+   const {value,done}=await reader.read();if(done)break;
+   if(value){rawBuffer+=decoder.decode(value,{stream:true});const lines=rawBuffer.split(/[\r\n]+/);rawBuffer=lines.pop()||'';for(const line of lines)consumeLine(line);if(rawBuffer.length>256)rawBuffer=rawBuffer.slice(-128);}
+  }
+ }catch(err){if(err.name!=='NotFoundError')toast('Classic Bluetooth connection: '+err.message);if(!reading||!port)setConnection(false);}
+ finally{
+  reading=false;if(reader){try{reader.releaseLock();}catch(e){}reader=null;}
+  if(port){try{await port.close();}catch(e){}port=null;}
+  $('connectBtn').disabled=false;$('connectClassicBtn').disabled=false;$('disconnectBtn').disabled=true;
+ }
 }
 async function disconnect(){
+ reading=false;
  try{
+  if(reader){try{await reader.cancel();}catch(e){}}
   if(bleCharacteristic)bleCharacteristic.removeEventListener('characteristicvaluechanged',handleBleNotification);
   if(bleDevice&&bleDevice.gatt&&bleDevice.gatt.connected)bleDevice.gatt.disconnect();
+  if(port){try{await port.close();}catch(e){}}
  }catch(e){}
- bleCharacteristic=null;bleServer=null;bleDevice=null;bleBuffer='';
- $('connectBtn').disabled=false;$('disconnectBtn').disabled=true;
+ bleCharacteristic=null;bleServer=null;bleDevice=null;bleBuffer='';port=null;reader=null;rawBuffer='';
+ $('connectBtn').disabled=false;$('connectClassicBtn').disabled=false;$('disconnectBtn').disabled=true;
  setConnection(false,'Bluetooth disconnected.');
 }
-$('connectBtn').addEventListener('click',connect);
-$('disconnectBtn').addEventListener('click',disconnect);
+$('connectBtn').addEventListener('click',connectBLE);
+$('connectClassicBtn').addEventListener('click',connectClassic);
 $('voiceBtn').addEventListener('click',()=>{
  if(!('speechSynthesis'in window)){toast('Speech is not supported. Please use Chrome or Edge.');return;}
  voiceEnabled=!voiceEnabled;$('voiceBtn').textContent=voiceEnabled?'Voice alerts: ON':'Enable voice alerts';$('voiceBtn').classList.toggle('active',voiceEnabled);$('diagVoice').textContent=voiceEnabled?'Enabled':'Disabled';
