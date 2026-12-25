@@ -312,7 +312,7 @@ let stepCount=0,lowerNoEchoStreak=0,lowerLiftDetected=false;
 let port=null,reader=null,reading=false,rawBuffer='',map=null,tileLayer=null,browserMarker=null,deviceMarker=null,browserTrail=null,deviceTrail=null,browserPoints=[],devicePoints=[],watchId=null,followMap=true,lastBrowserPosition=null,lastDevicePosition=null;
 function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3300);}
 function setConnection(online,message){const el=$('connectionStatus');el.textContent=online?'● DEVICE CONNECTED':'● DEVICE OFFLINE';el.className='status-chip '+(online?'online':'offline');if(message)toast(message);}
-function level(v){if(!Number.isFinite(v)||v<0||v>=999)return 'nodata';if(v<=5)return 'critical';if(v<=10)return 'danger';if(v<=20)return 'warning';return 'clear';}
+function level(v,key){if(!Number.isFinite(v)||v<0||v>=999)return 'nodata';if(key==='lower')return v>8?'warning':'clear';if(v<=5)return 'critical';if(v<=10)return 'danger';if(v<=50)return 'warning';return 'clear';}
 function valid(v){return Number.isFinite(v)&&v>=0&&v<999;}
 function updateStepCounter(lowerValue){
  const detected=valid(lowerValue);
@@ -349,9 +349,9 @@ function speak(text){
  if(voiceQueue.length>2)voiceQueue.shift();
  voiceQueue.push(text);window.speechSynthesis.resume();pumpSpeech();
 }
-function currentActive(values){return keys.filter(k=>valid(values[k])&&values[k]<=20).map(k=>({key:k,value:values[k]}));}
+function currentActive(values){return keys.filter(k=>valid(values[k])&&(k==='lower'?values[k]>8:values[k]<=50)).map(k=>({key:k,value:values[k]}));}
 function updateVoice(active){
- const signature=active.map(x=>x.key+':'+level(x.value)).join('|');
+ const signature=active.map(x=>x.key+':'+level(x.value,x.key)).join('|');
  if(!active.length){lastAlertSignature='';$('parentStatus').textContent=parentPhone?'No current obstacle. Parent number is saved.':'Save a parent number to enable WhatsApp alerts.';return;}
  if(signature===lastAlertSignature)return;
  lastAlertSignature=signature;
@@ -365,7 +365,7 @@ function updateVoice(active){
 function renderDirections(values,active){
  const activeKeys=active.map(x=>x.key);
  keys.forEach(k=>{
-  const v=values[k],lv=level(v),card=$('direction-'+k);
+  const v=values[k],lv=level(v,k),card=$('direction-'+k);
   card.className='direction'+(lv==='clear'||lv==='nodata'?'':' '+lv);
   $('state-'+k).textContent=lv==='nodata'?'NO DATA':lv==='critical'?'CRITICAL':lv==='danger'?'DANGER':lv==='warning'?'WARNING':'CLEAR';
   $('distance-'+k).textContent=valid(v)?v.toFixed(1)+' cm':'No echo';
@@ -379,7 +379,7 @@ function renderDirections(values,active){
   $('alertMessage').textContent=active.map(x=>labels[x.key].toUpperCase()+' '+x.value.toFixed(0)+' cm').join('  ·  ');
  }else{
   panel.className='alert-panel';$('alertSymbol').textContent='✓';$('alertHeading').textContent='SYSTEM CLEAR';
-  $('alertMessage').textContent='No obstacle is detected within the 20 cm alert zone.';
+  $('alertMessage').textContent='Front, left and right clear beyond 50 cm; lower sensor at or below 8 cm.';
  }
 }
 function drawRadar(values){
@@ -393,7 +393,7 @@ function drawRadar(values){
  let out='';
  keys.forEach(k=>{
   const v=values[k],d=dirs[k];
-  const lv=level(v);
+  const lv=level(v,k);
   const color=lv==='critical'?'#ff415e':lv==='danger'?'#ff7185':lv==='warning'?'#ffc66d':lv==='clear'?'#63e6ad':'#718995';
   // 0–200 cm range; reserve an inner radius so near markers do not cover the shoe.
   const radius=valid(v)?55+(Math.min(v,200)/200)*100:160;
@@ -413,11 +413,11 @@ function drawRadar(values){
 
 function updateSensors(values){
  keys.forEach(k=>{
-  const v=values[k],lv=level(v),card=$('sensor-'+k);
+  const v=values[k],lv=level(v,k),card=$('sensor-'+k);
   card.className='sensor-box'+(lv==='clear'||lv==='nodata'?'':' '+lv);
   $('sensor-value-'+k).textContent=valid(v)?v.toFixed(1)+' cm':'No echo';
   $('sensor-status-'+k).textContent=lv==='nodata'?'—':lv.toUpperCase();
-  $('sensor-text-'+k).textContent=lv==='critical'?'Immediate hazard':lv==='danger'?'Very close obstacle':lv==='warning'?'Obstacle inside warning zone':lv==='clear'?'Clear beyond 20 cm':'No valid echo';
+  $('sensor-text-'+k).textContent=lv==='nodata'?'No valid echo':k==='lower'?(lv==='warning'?'Lower sensor above 8 cm':'Lower sensor at or below 8 cm'):lv==='critical'?'Immediate hazard':lv==='danger'?'Very close obstacle':lv==='warning'?'Obstacle within 50 cm':'Clear beyond 50 cm';
   $('bar-'+k).style.width=valid(v)?(Math.max(3,100-Math.min(v,200)/2))+'%':'0%';
   history[k].push(valid(v)?Math.min(v,200):null);if(history[k].length>60)history[k].shift();
  });
